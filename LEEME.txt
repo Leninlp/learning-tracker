@@ -1,0 +1,69 @@
+﻿LEARNING TRACKER - tu tracker de hábitos personal
+==================================================
+
+INSTALAR COMO APLICACIÓN (recomendado)
+  Dentro de la carpeta "dist" hay dos archivos:
+
+  1) "Learning Tracker - Instalador 1.1.0.exe"
+     Lo instala en tu ordenador como cualquier programa: crea un ícono en el
+     escritorio y en el menú Inicio. Para desinstalar: Configuración >
+     Aplicaciones > Learning Tracker.
+
+  2) "Learning Tracker - Portable 1.1.0.exe"
+     No se instala: doble clic y se abre. Ideal para pasárselo a un amigo
+     o llevarlo en un USB.
+
+  La primera vez Windows puede mostrar "Windows protegió su PC" porque la app
+  no está firmada por una empresa. Pulsa "Más información" > "Ejecutar de
+  todas formas". Es normal en apps hechas por uno mismo.
+
+CUENTAS
+  - Cada persona crea su cuenta (usuario + contraseña) en la pantalla de inicio.
+  - Los datos de cada cuenta están separados: nadie ve los hábitos de otro.
+  - Los datos se guardan en este ordenador
+    (en %APPDATA%\Learning Tracker). Desinstalar la app NO los borra.
+
+SINCRONIZAR CON GOOGLE DRIVE (tus datos en todas tus laptops)
+  Requisito: tener "Google Drive para escritorio" instalado y con tu cuenta
+  iniciada (google.com/drive/download). Crea la unidad G:\Mi unidad.
+  1. En la app: Ajustes > "Sincronización con Google Drive" > "Usar G:\Mi unidad\
+     Learning Tracker" (o "Elegir carpeta…").
+  2. Cada cambio se guarda solo en el archivo LearningTracker-datos.json de esa
+     carpeta, y Drive lo sube a la nube.
+  3. En otra laptop: instala Google Drive y la app, y en la pantalla de inicio
+     pulsa "Conectar mi Google Drive". Luego entra con tu mismo usuario y
+     contraseña: aparece todo.
+  Consejo: usa la app en una laptop a la vez y deja que Drive termine de
+  subir antes de abrirla en la otra.
+
+VERSÍCULO DEL DÍA
+  Cada día el Dashboard muestra un versículo nuevo (366, uno por día del año),
+  de la Reina-Valera 1909 (dominio público). Funciona sin internet.
+
+PASAR TUS DATOS SIN GOOGLE DRIVE (respaldo manual)
+  1. En la app: Ajustes > "Descargar respaldo" (o el ícono de la nube arriba).
+     Guarda el archivo .json.
+  2. En la otra laptop instala la app y en la pantalla de inicio pulsa
+     "Importar respaldo" y elige ese archivo. Entra con tu usuario y contraseña.
+
+  También sirve para pasar los datos que tenías en la versión de Brave a la
+  app de escritorio: descarga el respaldo desde Brave e impórtalo en la app.
+
+PASÁRSELA A UN AMIGO
+  Mándale "Learning Tracker - Portable 1.1.0.exe" (o el instalador).
+  Él abre la app, pulsa "Crear cuenta" y listo. Tus datos no van en el archivo.
+
+VERSIÓN NAVEGADOR (sigue funcionando)
+  Doble clic en "Abrir Learning Tracker.bat" para usarla en Brave.
+  Ojo: la versión navegador y la app de escritorio guardan los datos por
+  separado. Usa el respaldo para pasar datos de una a otra.
+
+PARA REGENERAR LA APP DESPUÉS DE CAMBIOS (técnico)
+  En esta carpeta:  npm run build   (los .exe salen en "dist")
+  Para probar sin generar: npm start
+
+ARCHIVOS
+  index.html, css/, js/, assets/  -> la app
+  main.js, package.json           -> configuración de la app de escritorio
+  node_modules/                   -> herramientas (no tocar)
+  dist/                           -> instalador y portable generados
