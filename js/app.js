@@ -795,13 +795,15 @@ function renderSyncCard() {
     <p class="hint">Cada cambio se sube solo y, al abrir la app en cualquier dispositivo, se descarga lo más reciente. Usa la app en un dispositivo a la vez para evitar que un cambio pise a otro.</p></section>`;
   const gdBlock = GD.available() ? `<p class="muted" style="margin-bottom:12px">Conecta tu cuenta de Google y tus datos se guardarán solos en tu Drive. Al abrir la app en la laptop o en el teléfono, se carga lo más reciente.</p>
     <div class="toolbar"><button class="btn primary" data-act="gd-connect">🔗 Conectar con Google Drive</button></div>`
-    : `<p class="muted">La conexión con tu cuenta de Google aún no está configurada en esta versión. Mientras tanto usa el respaldo manual.</p>`;
+    : DESK ? `<p class="muted">Esta versión de escritorio no incluye la conexión directa con tu cuenta de Google. Para sincronizar con el móvil usa la versión web
+        (<b>leninlp.github.io/learning-tracker</b>), o sincroniza este PC con una carpeta de Google Drive aquí abajo.</p>`
+      : `<p class="muted">La conexión con tu cuenta de Google no está disponible ahora mismo. Mientras tanto usa el respaldo manual.</p>`;
   if (mode === 'folder') return `<section class="card sync-card"><h3>☁️ Sincronización con carpeta ${badge()}</h3>
     <div class="muted small">Carpeta: <b style="color:var(--text)">${esc(syncDir())}</b></div>${statusLine()}
     <div class="toolbar"><button class="btn primary" data-act="sync-now">🔄 Sincronizar ahora</button><button class="btn" data-act="sync-choose">📁 Cambiar carpeta</button><button class="btn danger" data-act="sync-disconnect">Desconectar</button></div>
     ${GD.available() ? '<p class="hint">Novedad: puedes pasarte a la sincronización con tu cuenta de Google (funciona también en el teléfono). Desconecta la carpeta y pulsa "Conectar con Google Drive".</p>' : ''}</section>`;
   return `<section class="card sync-card"><h3>☁️ Sincronización con Google Drive</h3>${gdBlock}
-    ${DESK ? `<details style="margin-top:14px"><summary class="muted small" style="cursor:pointer">Otra opción: sincronizar con una carpeta del ordenador</summary>
+    ${DESK ? `<details style="margin-top:14px" ${GD.available() ? '' : 'open'}><summary class="muted small" style="cursor:pointer">Otra opción: sincronizar con una carpeta del ordenador</summary>
       <div class="toolbar" style="margin-top:10px">${SYNC.suggested ? `<button class="btn" data-act="sync-suggest">✨ Usar ${esc(SYNC.suggested)}</button>` : ''}<button class="btn" data-act="sync-choose">📁 Elegir carpeta…</button></div></details>` : ''}</section>`;
 }
 

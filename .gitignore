@@ -6,3 +6,5 @@ dist/
 Thumbs.db
 # Credenciales OAuth de la app de escritorio (no se suben)
 gdrive-config.json
+# Instaladores personales con la llave de Google (no se suben)
+privado/
