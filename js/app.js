@@ -433,14 +433,14 @@ function rerender() { render(); }
 
 function renderSidebar() {
   const items = [
-    ['dashboard', 'home', 'Dashboard'], ['calendar', 'calendar', 'Calendario de Hábitos'],
-    ['progress', 'bolt', 'Progreso y Rachas'], ['goals', 'target', 'Mis Metas'],
-    ['templates', 'layers', 'Mis Plantillas'], ['notes', 'note', 'Notas y Reflexiones'], ['settings', 'gear', 'Ajustes'],
+    ['dashboard', 'home', 'Dashboard', 'Inicio'], ['calendar', 'calendar', 'Calendario de Hábitos', 'Calendario'],
+    ['progress', 'bolt', 'Progreso y Rachas', 'Progreso'], ['goals', 'target', 'Mis Metas', 'Metas'],
+    ['templates', 'layers', 'Mis Plantillas', 'Plantillas'], ['notes', 'note', 'Notas y Reflexiones', 'Notas'], ['settings', 'gear', 'Ajustes', 'Ajustes'],
   ];
   const name = S.data.settings.displayName || S.user.username;
   return `<aside class="sidebar">
     <div class="logo-wrap"><img src="${esc(S.data.settings.logo || DEFAULT_LOGO)}" alt="Logo"><div class="app-name">Learning Tracker</div></div>
-    <nav class="nav">${items.map(([v, ic, t]) => `<button class="nav-item ${S.view === v ? 'active' : ''}" data-act="go" data-v="${v}">${icon(ic)}${t}</button>`).join('')}</nav>
+    <nav class="nav">${items.map(([v, ic, t, sh]) => `<button class="nav-item ${S.view === v ? 'active' : ''}" data-act="go" data-v="${v}">${icon(ic)}<span class="lbl">${t}</span><span class="lbl-s">${sh}</span></button>`).join('')}</nav>
     <div class="side-bottom">
       <button class="user-chip" data-act="go" data-v="settings"><div class="avatar">${esc(name.trim()[0] || '?').toUpperCase()}</div>
         <div><div class="u-name">${esc(name)}</div><div class="u-sub">Sesión iniciada · @${esc(S.user.username)}</div></div></button>
@@ -728,7 +728,7 @@ function renderSettings() {
     <section class="card"><h3>👤 Perfil</h3><div class="form">
       <div class="field"><label>Usuario (para iniciar sesión)</label><input class="input" value="${esc(S.user.username)}" disabled></div>
       <div class="field"><label>Nombre que se muestra</label><input class="input" id="set-name" value="${esc(st.displayName || '')}" maxlength="40"></div>
-      <div><button class="btn primary" data-act="save-name">Guardar nombre</button></div></div></section>
+      <div class="toolbar"><button class="btn primary" data-act="save-name">Guardar nombre</button><button class="btn" data-act="logout">${icon('logout', 16)} Cerrar sesión</button></div></div></section>
     <section class="card"><h3>🖼️ Logo</h3><div class="row" style="align-items:center">
       <img class="logo-preview" src="${esc(st.logo || DEFAULT_LOGO)}" alt="Logo" style="flex:none">
       <div class="form"><label class="btn" style="cursor:pointer">Cambiar logo<input type="file" accept="image/*" class="hidden" data-input="logo-file"></label>
@@ -791,8 +791,8 @@ function renderAuth() {
     </form>
     ${DESK ? (syncDir() ? `<div class="auth-foot">☁️ Sincronizado con Google Drive</div>`
       : `<div class="auth-foot">¿Ya usas la app en otra laptop? <span class="link" data-act="${SYNC.suggested ? 'sync-suggest' : 'sync-choose'}">Conectar mi Google Drive</span></div>`) : ''}
-    <div class="auth-foot">¿Vienes de otra laptop? <label class="link">Importar respaldo<input type="file" accept=".json,application/json" class="hidden" data-input="import-login"></label></div>
-    <div class="auth-foot">Cada persona tiene su cuenta y sus datos separados. Todo se guarda solo en este ordenador.</div>
+    <div class="auth-foot">¿Vienes de otro dispositivo? <label class="link">Importar respaldo<input type="file" accept=".json,application/json" class="hidden" data-input="import-login"></label></div>
+    <div class="auth-foot">Cada persona tiene su cuenta y sus datos separados. Todo se guarda solo en este dispositivo.</div>
   </div></div>`;
 }
 function handleAuth(form) {
@@ -1224,4 +1224,8 @@ setInterval(() => {
   // Si la app queda abierta al pasar la medianoche, refresca la vista
   let lastDay = todayStr();
   setInterval(() => { if (todayStr() !== lastDay) { lastDay = todayStr(); if (S.user && !$('#modal-root .modal-bg')) { S.week = weekStart(today()); render(); } } }, 60000);
+  // Versión web/móvil: se instala como app y funciona sin internet
+  if (!DESK && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* sin service worker: la app funciona igual */ });
+  }
 })();
