@@ -15,7 +15,8 @@ class NeedAuth extends Error { constructor() { super('Hay que reconectar con Goo
 
 const GD = {
   desk() { return window.ltDesktop && window.ltDesktop.gdrive; },
-  available() { return this.desk() ? true : !!(typeof LT_CONFIG !== 'undefined' && LT_CONFIG.googleWebClientId); },
+  // Escritorio: solo si el instalador trae la llave de Google. Web/móvil: si hay Client ID web.
+  available() { return window.ltDesktop ? !!this.desk() : !!(typeof LT_CONFIG !== 'undefined' && LT_CONFIG.googleWebClientId); },
   email() { return localStorage.getItem(K_GD_EMAIL) || ''; },
 
   /* ---------- Token (solo web) ---------- */
