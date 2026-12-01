@@ -14,6 +14,15 @@ Ve a **[Releases → última versión](../../releases/latest)** y descarga:
 
 Después pulsa **Crear cuenta**. Cada persona tiene su propia cuenta y sus datos se guardan solo en su ordenador.
 
+## 📱 En el móvil (Android / iPhone)
+
+Abre **https://leninlp.github.io/learning-tracker/** en el móvil:
+
+- **Android (Chrome / Brave):** menú ⋮ → **Instalar app** (o "Añadir a pantalla de inicio").
+- **iPhone (Safari):** botón Compartir → **Añadir a pantalla de inicio**.
+
+Queda como una app con su ícono y funciona sin internet. Los datos del móvil se guardan en el propio móvil. Para pasarlos entre dispositivos usa **Descargar respaldo** e **Importar respaldo**.
+
 ## ✨ Qué tiene
 
 - ✅ Hábitos con emoji y categoría; puedes crearlos, editarlos y borrarlos
