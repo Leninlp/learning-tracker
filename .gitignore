@@ -8,3 +8,4 @@ Thumbs.db
 gdrive-config.json
 # Instaladores personales con la llave de Google (no se suben)
 privado/
+dist-public/
