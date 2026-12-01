@@ -21,7 +21,17 @@ Abre **https://leninlp.github.io/learning-tracker/** en el móvil:
 - **Android (Chrome / Brave):** menú ⋮ → **Instalar app** (o "Añadir a pantalla de inicio").
 - **iPhone (Safari):** botón Compartir → **Añadir a pantalla de inicio**.
 
-Queda como una app con su ícono y funciona sin internet. Los datos del móvil se guardan en el propio móvil. Para pasarlos entre dispositivos usa **Descargar respaldo** e **Importar respaldo**.
+Queda como una app con su ícono y funciona sin internet.
+
+## ☁️ Sincronización con Google Drive (PC + móvil)
+
+En **Ajustes → Sincronización con Google Drive → Conectar con Google Drive**:
+- Cada cambio se sube solo a una **carpeta privada de la app** dentro de tu Drive. La app no puede ver tus otros archivos.
+- Al abrir la app en la laptop o en el teléfono, se carga lo más reciente.
+- En el móvil, Google pide **un toque para reconectar** si pasó más de 1 hora. En el PC se queda conectada.
+- Usa la app en un dispositivo a la vez para que un cambio no pise a otro.
+
+Política de privacidad: [privacidad.html](https://leninlp.github.io/learning-tracker/privacidad.html)
 
 ## ✨ Qué tiene
 

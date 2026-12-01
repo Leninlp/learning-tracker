@@ -1,7 +1,7 @@
 {
   "name": "learning-tracker",
   "productName": "Learning Tracker",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "description": "Tracker de hábitos personal",
   "author": "Lenin",
   "main": "main.js",
@@ -19,8 +19,11 @@
     "files": [
       "main.js",
       "preload.js",
+      "gdrive-desktop.js",
+      "gdrive-config.json",
       "package.json",
       "index.html",
+      "manifest.webmanifest",
       "css/**",
       "js/**",
       "assets/**"

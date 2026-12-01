@@ -164,16 +164,23 @@ function save() {
 }
 function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 350); }
 
-/* ---------- Sincronización con Google Drive (solo app de escritorio) ---------- */
+/* ---------- Sincronización ----------
+   Dos modos: 'gdrive' (cuenta de Google, PC y móvil) o 'folder' (carpeta local, solo escritorio). */
 const DESK = window.ltDesktop || null;
-const K_SYNC_DIR = 'lt_sync_dir', K_LOCAL_TS = 'lt_local_ts', K_REMOTE_TS = 'lt_remote_ts';
+const K_SYNC_DIR = 'lt_sync_dir', K_LOCAL_TS = 'lt_local_ts', K_REMOTE_TS = 'lt_remote_ts', K_SYNC_MODE = 'lt_sync_mode';
 const SYNC = { status: '', msg: '', last: null, timer: null, busy: false, suggested: null, pending: null };
 const syncDir = () => (DESK ? localStorage.getItem(K_SYNC_DIR) : null);
 const num = k => +(localStorage.getItem(k) || 0);
+function syncMode() {
+  if (localStorage.getItem(K_SYNC_MODE) === 'gdrive') return GD.available() ? 'gdrive' : null;
+  return syncDir() ? 'folder' : null;
+}
+const srcCurrent = () => syncMode() === 'gdrive' ? { mode: 'gdrive' } : { mode: 'folder', dir: syncDir() };
+async function transportWrite(src, text) { return src.mode === 'gdrive' ? GD.write(text) : DESK.write(src.dir, text); }
 
 function markLocalChange() {
   localStorage.setItem(K_LOCAL_TS, String(Date.now()));
-  if (syncDir()) { clearTimeout(SYNC.timer); SYNC.timer = setTimeout(syncPush, 1500); }
+  if (syncMode()) { clearTimeout(SYNC.timer); SYNC.timer = setTimeout(syncPush, 1500); }
 }
 function snapshot() {
   const users = getUsers(), data = {};
@@ -193,31 +200,32 @@ function reloadAfterPull() {
   if (!u) { S.user = null; S.data = null; localStorage.removeItem(K_SESSION); }
   else { S.user = u; S.data = loadData(u); }
 }
-async function readRemote(dir) {
-  const r = await DESK.read(dir);
+// src = { mode: 'folder', dir } | { mode: 'gdrive' }
+async function readRemote(src) {
+  const r = src.mode === 'gdrive' ? await GD.read() : await DESK.read(src.dir);
   if (r.error) throw new Error(r.error);
   if (!r.exists) return null;
   let s;
   try { s = JSON.parse(r.text); } catch { throw new Error('El archivo de sincronización está dañado o incompleto (¿Drive aún lo está descargando?)'); }
-  if (s.app !== APP_ID || s.kind !== 'sync') throw new Error('El archivo de esa carpeta no es de Learning Tracker');
+  if (s.app !== APP_ID || s.kind !== 'sync') throw new Error('El archivo de sincronización no es de Learning Tracker');
   return s;
 }
 async function syncPush() {
-  const dir = syncDir();
-  if (!dir) return;
+  if (!syncMode()) return;
   const snap = snapshot();
-  const r = await DESK.write(dir, JSON.stringify(snap));
-  if (r.error) return setSyncStatus('error', r.error);
-  localStorage.setItem(K_REMOTE_TS, String(snap.updatedAt));
-  setSyncStatus('ok');
+  try {
+    const r = await transportWrite(srcCurrent(), JSON.stringify(snap));
+    if (r && r.error) return setSyncStatus('error', r.error);
+    localStorage.setItem(K_REMOTE_TS, String(snap.updatedAt));
+    setSyncStatus('ok');
+  } catch (e) { setSyncStatus(e.needAuth ? 'auth' : 'error', e.message); }
 }
 async function syncCheck({ initial = false } = {}) {
-  const dir = syncDir();
-  if (!dir || SYNC.busy) return;
+  if (!syncMode() || SYNC.busy) return;
   if (!initial && $('#modal-root .modal-bg')) return; // no interrumpir mientras editas
   SYNC.busy = true;
   try {
-    const remote = await readRemote(dir);
+    const remote = await readRemote(srcCurrent());
     const local = num(K_LOCAL_TS), seen = num(K_REMOTE_TS);
     if (!remote) await syncPush();
     else if (remote.updatedAt > seen && !(local > seen && local > remote.updatedAt)) {
@@ -225,43 +233,59 @@ async function syncCheck({ initial = false } = {}) {
       if (!initial) { render(); toast('☁️ Datos actualizados desde Google Drive', 'ok'); }
     } else if (local > seen) await syncPush();
     else setSyncStatus('ok');
-  } catch (e) { setSyncStatus('error', e.message); }
+  } catch (e) { setSyncStatus(e.needAuth ? 'auth' : 'error', e.message); }
   finally { SYNC.busy = false; }
 }
 function setSyncStatus(kind, msg = '') {
+  const changed = (SYNC.status === 'auth') !== (kind === 'auth');
   SYNC.status = kind; SYNC.msg = msg;
   if (kind === 'ok') SYNC.last = new Date();
   const el = $('#sync-status');
   if (el) el.innerHTML = syncStatusText();
+  const n = $('#sync-notice');
+  if (n) n.outerHTML = syncNotice() || '<div id="sync-notice"></div>';
+  else if (changed && S.user) render();
 }
 function syncStatusText() {
-  if (!DESK) return '';
-  if (!syncDir()) return '☁️ Sin sincronizar';
+  if (!syncMode()) return DESK ? '☁️ Sin sincronizar' : '';
+  if (SYNC.status === 'auth') return '🔑 Toca para reconectar Google';
   if (SYNC.status === 'error') return '⚠️ Error al sincronizar';
   if (SYNC.last) return `☁️ Sincronizado · ${pad(SYNC.last.getHours())}:${pad(SYNC.last.getMinutes())}`;
   return '☁️ Sincronizando…';
 }
-async function connectFolder(dir) {
+// Aviso visible en todas las pantallas cuando hay que reconectar (útil en el móvil, sin barra lateral)
+function syncNotice() {
+  if (!syncMode() || SYNC.status !== 'auth') return '';
+  return `<div class="card sync-notice" id="sync-notice"><span>☁️ Google pide confirmar de nuevo para sincronizar tus datos.</span>
+    <button class="btn primary sm" data-act="gd-reconnect">Reconectar</button></div>`;
+}
+// Conecta un origen (carpeta o Google Drive): si ya hay datos allí, pregunta con cuáles quedarse
+async function connectSource(src) {
   let remote;
-  try { remote = await readRemote(dir); } catch (e) { toast(e.message, 'err'); return; }
+  try { remote = await readRemote(src); } catch (e) { toast(e.message, 'err'); return; }
+  const activate = () => {
+    if (src.mode === 'gdrive') { localStorage.setItem(K_SYNC_MODE, 'gdrive'); }
+    else { localStorage.setItem(K_SYNC_MODE, 'folder'); localStorage.setItem(K_SYNC_DIR, src.dir); }
+  };
   if (!remote) {
-    localStorage.setItem(K_SYNC_DIR, dir); markLocalChange(); await syncPush(); render();
+    activate(); markLocalChange(); await syncPush(); render();
     toast('Conectado ✅ Tus datos ahora se guardan también en Google Drive', 'ok');
     return;
   }
-  if (!getUsers().length) return useRemote(dir, remote);
-  SYNC.pending = { dir, remote };
+  if (!getUsers().length) return useRemote(src, remote);
+  SYNC.pending = { src, remote, activate };
   const names = remote.users.map(u => u.username).join(', ');
   openModal(`${modalHead('☁️ Encontré datos en Google Drive')}
-    <p class="muted">En esa carpeta ya hay datos de Learning Tracker: ${remote.users.length} cuenta(s) (<b>${esc(names)}</b>), actualizados el ${esc(new Date(remote.updatedAt).toLocaleString('es'))}.</p>
+    <p class="muted">En tu Google Drive ya hay datos de Learning Tracker: ${remote.users.length} cuenta(s) (<b>${esc(names)}</b>), actualizados el ${esc(new Date(remote.updatedAt).toLocaleString('es'))}.</p>
     <p style="margin-top:10px">¿Con cuáles te quedas?</p>
     <div class="form" style="margin-top:14px">
-      <button class="btn primary lg choice" data-act="sync-use-remote">⬇️ Usar los datos de Google Drive<small>Reemplaza lo que hay en este ordenador</small></button>
-      <button class="btn lg choice" data-act="sync-use-local">⬆️ Subir los datos de este ordenador<small>Reemplaza lo que hay en Google Drive</small></button></div>
+      <button class="btn primary lg choice" data-act="sync-use-remote">⬇️ Usar los datos de Google Drive<small>Reemplaza lo que hay en este dispositivo</small></button>
+      <button class="btn lg choice" data-act="sync-use-local">⬆️ Subir los datos de este dispositivo<small>Reemplaza lo que hay en Google Drive</small></button></div>
     <div class="modal-f"><button class="btn" data-act="modal-close">Cancelar</button></div>`);
 }
-function useRemote(dir, remote) {
-  localStorage.setItem(K_SYNC_DIR, dir);
+function useRemote(src, remote) {
+  if (src.mode === 'gdrive') localStorage.setItem(K_SYNC_MODE, 'gdrive');
+  else { localStorage.setItem(K_SYNC_MODE, 'folder'); localStorage.setItem(K_SYNC_DIR, src.dir); }
   applySnapshot(remote); reloadAfterPull(); setSyncStatus('ok');
   closeModal(); render();
   toast(S.user ? 'Datos cargados desde Google Drive ✅' : 'Datos cargados ✅ Ahora inicia sesión con tu usuario', 'ok');
@@ -426,7 +450,7 @@ function render() {
     goals: renderGoals, templates: renderTemplates, notes: renderNotes, settings: renderSettings,
   };
   const scroll = window.scrollY;
-  app.innerHTML = `<div class="shell">${renderSidebar()}<main class="main"><div class="view">${(views[S.view] || renderDashboard)()}</div></main></div>`;
+  app.innerHTML = `<div class="shell">${renderSidebar()}<main class="main"><div class="view">${syncNotice()}${(views[S.view] || renderDashboard)()}</div></main></div>`;
   window.scrollTo(0, scroll);
 }
 function rerender() { render(); }
@@ -444,7 +468,7 @@ function renderSidebar() {
     <div class="side-bottom">
       <button class="user-chip" data-act="go" data-v="settings"><div class="avatar">${esc(name.trim()[0] || '?').toUpperCase()}</div>
         <div><div class="u-name">${esc(name)}</div><div class="u-sub">Sesión iniciada · @${esc(S.user.username)}</div></div></button>
-      ${DESK ? `<button class="sync-line" id="sync-status" data-act="go" data-v="settings" title="Sincronización con Google Drive">${syncStatusText()}</button>` : ''}
+      ${DESK || syncMode() ? `<button class="sync-line" id="sync-status" data-act="${SYNC.status === 'auth' ? 'gd-reconnect' : 'go'}" data-v="settings" title="Sincronización con Google Drive">${syncStatusText()}</button>` : ''}
       <button class="nav-item" data-act="logout">${icon('logout')}Cerrar sesión</button>
     </div></aside>`;
 }
@@ -760,18 +784,25 @@ function renderSettings() {
 }
 
 function renderSyncCard() {
-  if (!DESK) return `<section class="card"><h3>☁️ Sincronización con Google Drive</h3><p class="muted">Disponible solo en la app de escritorio. En el navegador usa el respaldo manual.</p></section>`;
-  const dir = syncDir();
-  if (!dir) return `<section class="card sync-card"><h3>☁️ Sincronización con Google Drive</h3>
-    <p class="muted" style="margin-bottom:12px">Guarda tus datos en una carpeta de Google Drive. En cualquier otra laptop con Google Drive y esta app, conectas la misma carpeta y te aparece todo. Cada cambio se guarda solo.</p>
-    <div class="toolbar">${SYNC.suggested ? `<button class="btn primary" data-act="sync-suggest">✨ Usar ${esc(SYNC.suggested)}</button>` : ''}
-      <button class="btn ${SYNC.suggested ? '' : 'primary'}" data-act="sync-choose">📁 Elegir carpeta…</button></div>
-    ${SYNC.suggested ? '' : `<p class="hint">No encontré Google Drive para escritorio en este ordenador. Instálalo desde google.com/drive/download, inicia sesión y vuelve aquí.</p>`}</section>`;
-  return `<section class="card sync-card"><h3>☁️ Sincronización con Google Drive <span class="badge ${SYNC.status === 'error' ? 'err' : 'ok'}">${SYNC.status === 'error' ? 'Error' : 'Activa'}</span></h3>
-    <div class="muted small">Carpeta: <b style="color:var(--text)">${esc(dir)}</b></div>
-    <div class="muted small" style="margin:4px 0 12px">${SYNC.status === 'error' ? '⚠️ ' + esc(SYNC.msg) : (SYNC.last ? 'Última sincronización: ' + SYNC.last.toLocaleTimeString('es') : 'Sincronizando…')}</div>
+  const mode = syncMode();
+  const statusLine = () => `<div class="muted small" style="margin:4px 0 12px">${SYNC.status === 'error' ? '⚠️ ' + esc(SYNC.msg) : SYNC.status === 'auth' ? '🔑 Google pide confirmar de nuevo. Toca "Reconectar".' : (SYNC.last ? 'Última sincronización: ' + SYNC.last.toLocaleTimeString('es') : 'Sincronizando…')}</div>`;
+  const badge = () => `<span class="badge ${SYNC.status === 'error' ? 'err' : SYNC.status === 'auth' ? 'warn' : 'ok'}">${SYNC.status === 'error' ? 'Error' : SYNC.status === 'auth' ? 'Reconectar' : 'Activa'}</span>`;
+  // Modo cuenta de Google (PC y móvil)
+  if (mode === 'gdrive') return `<section class="card sync-card"><h3>☁️ Sincronización con Google Drive ${badge()}</h3>
+    <div class="muted small">Cuenta: <b style="color:var(--text)">${esc(GD.email() || 'Google')}</b> · copia en la carpeta privada de la app en tu Drive</div>${statusLine()}
+    <div class="toolbar">${SYNC.status === 'auth' ? '<button class="btn primary" data-act="gd-reconnect">🔑 Reconectar</button>' : '<button class="btn primary" data-act="sync-now">🔄 Sincronizar ahora</button>'}
+      <button class="btn danger" data-act="sync-disconnect">Desconectar</button></div>
+    <p class="hint">Cada cambio se sube solo y, al abrir la app en cualquier dispositivo, se descarga lo más reciente. Usa la app en un dispositivo a la vez para evitar que un cambio pise a otro.</p></section>`;
+  const gdBlock = GD.available() ? `<p class="muted" style="margin-bottom:12px">Conecta tu cuenta de Google y tus datos se guardarán solos en tu Drive. Al abrir la app en la laptop o en el teléfono, se carga lo más reciente.</p>
+    <div class="toolbar"><button class="btn primary" data-act="gd-connect">🔗 Conectar con Google Drive</button></div>`
+    : `<p class="muted">La conexión con tu cuenta de Google aún no está configurada en esta versión. Mientras tanto usa el respaldo manual.</p>`;
+  if (mode === 'folder') return `<section class="card sync-card"><h3>☁️ Sincronización con carpeta ${badge()}</h3>
+    <div class="muted small">Carpeta: <b style="color:var(--text)">${esc(syncDir())}</b></div>${statusLine()}
     <div class="toolbar"><button class="btn primary" data-act="sync-now">🔄 Sincronizar ahora</button><button class="btn" data-act="sync-choose">📁 Cambiar carpeta</button><button class="btn danger" data-act="sync-disconnect">Desconectar</button></div>
-    <p class="hint">Usa la app en una laptop a la vez y deja que Google Drive termine de subir antes de abrirla en la otra.</p></section>`;
+    ${GD.available() ? '<p class="hint">Novedad: puedes pasarte a la sincronización con tu cuenta de Google (funciona también en el teléfono). Desconecta la carpeta y pulsa "Conectar con Google Drive".</p>' : ''}</section>`;
+  return `<section class="card sync-card"><h3>☁️ Sincronización con Google Drive</h3>${gdBlock}
+    ${DESK ? `<details style="margin-top:14px"><summary class="muted small" style="cursor:pointer">Otra opción: sincronizar con una carpeta del ordenador</summary>
+      <div class="toolbar" style="margin-top:10px">${SYNC.suggested ? `<button class="btn" data-act="sync-suggest">✨ Usar ${esc(SYNC.suggested)}</button>` : ''}<button class="btn" data-act="sync-choose">📁 Elegir carpeta…</button></div></details>` : ''}</section>`;
 }
 
 /* ---------- Auth ---------- */
@@ -789,8 +820,9 @@ function renderAuth() {
       <div class="err-msg" id="auth-err"></div>
       <button class="btn primary lg" type="submit">${reg ? 'Crear cuenta' : 'Entrar'}</button>
     </form>
-    ${DESK ? (syncDir() ? `<div class="auth-foot">☁️ Sincronizado con Google Drive</div>`
-      : `<div class="auth-foot">¿Ya usas la app en otra laptop? <span class="link" data-act="${SYNC.suggested ? 'sync-suggest' : 'sync-choose'}">Conectar mi Google Drive</span></div>`) : ''}
+    ${syncMode() ? `<div class="auth-foot">☁️ Sincronizado con Google Drive</div>`
+      : GD.available() ? `<div class="auth-foot">¿Ya usas la app en otro dispositivo? <span class="link" data-act="gd-connect">Conectar mi Google Drive</span></div>`
+        : DESK ? `<div class="auth-foot">¿Ya usas la app en otra laptop? <span class="link" data-act="${SYNC.suggested ? 'sync-suggest' : 'sync-choose'}">Conectar mi carpeta de Drive</span></div>` : ''}
     <div class="auth-foot">¿Vienes de otro dispositivo? <label class="link">Importar respaldo<input type="file" accept=".json,application/json" class="hidden" data-input="import-login"></label></div>
     <div class="auth-foot">Cada persona tiene su cuenta y sus datos separados. Todo se guarda solo en este dispositivo.</div>
   </div></div>`;
@@ -1104,24 +1136,38 @@ const ACT = {
     else { S.month = { y: +el.dataset.y, m: +el.dataset.m }; S.view = 'calendar'; render(); }
   },
   export: () => exportBackup(),
-  'sync-choose': async () => { const dir = await DESK.choose(); if (dir) connectFolder(dir); },
-  'sync-suggest': () => connectFolder(SYNC.suggested),
-  'sync-use-remote': () => { const p = SYNC.pending; if (p) useRemote(p.dir, p.remote); },
+  'sync-choose': async () => { const dir = await DESK.choose(); if (dir) { localStorage.removeItem(K_SYNC_MODE); connectSource({ mode: 'folder', dir }); } },
+  'sync-suggest': () => connectSource({ mode: 'folder', dir: SYNC.suggested }),
+  'sync-use-remote': () => { const p = SYNC.pending; if (p) useRemote(p.src, p.remote); },
   'sync-use-local': async () => {
     const p = SYNC.pending; if (!p) return;
-    localStorage.setItem(K_SYNC_DIR, p.dir); markLocalChange(); await syncPush();
-    closeModal(); render(); toast('Datos de este ordenador subidos a Google Drive ✅', 'ok');
+    p.activate(); markLocalChange(); await syncPush();
+    closeModal(); render(); toast('Datos de este dispositivo subidos a Google Drive ✅', 'ok');
   },
   'sync-now': async () => {
     if (S.user) save();
     clearTimeout(SYNC.timer);
     await syncCheck({ initial: true });
     if (num(K_LOCAL_TS) > num(K_REMOTE_TS)) await syncPush();
-    render(); toast(SYNC.status === 'error' ? 'No se pudo sincronizar: ' + SYNC.msg : 'Sincronizado ☁️', SYNC.status === 'error' ? 'err' : 'ok');
+    render();
+    toast(SYNC.status === 'error' ? 'No se pudo sincronizar: ' + SYNC.msg : SYNC.status === 'auth' ? 'Google pide reconectar' : 'Sincronizado ☁️', SYNC.status === 'ok' ? 'ok' : 'err');
   },
-  'sync-disconnect': () => {
-    if (!confirm('¿Dejar de sincronizar con Google Drive?\nTus datos se quedan en este ordenador y en Drive, pero dejarán de actualizarse.')) return;
-    localStorage.removeItem(K_SYNC_DIR); SYNC.status = ''; SYNC.last = null; render();
+  'sync-disconnect': async () => {
+    if (!confirm('¿Dejar de sincronizar ESTE dispositivo con Google Drive?\nTus datos se quedan aquí y en Drive. Tus otros dispositivos siguen conectados.')) return;
+    if (syncMode() === 'gdrive') await GD.disconnect().catch(() => {});
+    localStorage.removeItem(K_SYNC_DIR); localStorage.removeItem(K_SYNC_MODE); SYNC.status = ''; SYNC.last = null; render();
+  },
+  'gd-connect': async () => {
+    try { await GD.connect(); } catch (e) { toast(e.message, 'err'); return; }
+    if (syncDir()) localStorage.removeItem(K_SYNC_DIR); // pasa de carpeta a cuenta de Google
+    toast('Conectado con Google ✅ Buscando tus datos…', 'ok');
+    await connectSource({ mode: 'gdrive' });
+  },
+  'gd-reconnect': async () => {
+    try { await GD.reconnect(); } catch (e) { toast(e.message, 'err'); return; }
+    SYNC.status = ''; await syncCheck({ initial: true });
+    if (num(K_LOCAL_TS) > num(K_REMOTE_TS)) await syncPush();
+    render(); if (SYNC.status === 'ok') toast('Sincronizado ☁️', 'ok');
   },
   'save-name': () => {
     const v = $('#set-name').value.trim();
@@ -1202,8 +1248,18 @@ document.addEventListener('change', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 window.addEventListener('beforeunload', () => {
   if (S.user) { clearTimeout(saveTimer); save(); }
-  const dir = syncDir();
-  if (dir && num(K_LOCAL_TS) > num(K_REMOTE_TS)) { clearTimeout(SYNC.timer); DESK.writeNow(dir, JSON.stringify(snapshot())); }
+  const mode = syncMode(), pending = num(K_LOCAL_TS) > num(K_REMOTE_TS);
+  if (!pending) return;
+  clearTimeout(SYNC.timer);
+  if (mode === 'folder') DESK.writeNow(syncDir(), JSON.stringify(snapshot()));
+  else if (mode === 'gdrive' && DESK && DESK.gdrive) DESK.gdrive.flush(JSON.stringify(snapshot())); // el escritorio termina la subida antes de cerrar
+});
+// En el móvil la app se "cierra" pasando a segundo plano: sube lo pendiente en ese momento
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && syncMode() && num(K_LOCAL_TS) > num(K_REMOTE_TS)) {
+    if (S.user) { clearTimeout(saveTimer); save(); }
+    clearTimeout(SYNC.timer); syncPush();
+  } else if (document.visibilityState === 'visible') syncCheck();
 });
 window.addEventListener('focus', () => syncCheck());
 setInterval(() => {
@@ -1213,10 +1269,8 @@ setInterval(() => {
 
 /* ---------- Inicio ---------- */
 (async function init() {
-  if (DESK) {
-    try { SYNC.suggested = await DESK.suggest(); } catch { SYNC.suggested = null; }
-    if (syncDir()) await syncCheck({ initial: true });
-  }
+  if (DESK) { try { SYNC.suggested = await DESK.suggest(); } catch { SYNC.suggested = null; } }
+  if (syncMode()) await syncCheck({ initial: true }); // al abrir: trae lo más reciente de Drive
   const sid = localStorage.getItem(K_SESSION);
   const user = sid && getUsers().find(u => u.id === sid);
   if (user) { S.user = user; S.data = loadData(user); }

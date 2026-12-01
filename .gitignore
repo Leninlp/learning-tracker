@@ -4,3 +4,5 @@ dist/
 *.log
 .DS_Store
 Thumbs.db
+# Credenciales OAuth de la app de escritorio (no se suben)
+gdrive-config.json

@@ -3,8 +3,11 @@ const { app, BrowserWindow, Menu, shell, dialog, ipcMain } = require('electron')
 const path = require('path');
 const fs = require('fs');
 
+const gdrive = require('./gdrive-desktop');
+
 const SYNC_FILE = 'LearningTracker-datos.json';
 let win = null;
+gdrive.register(() => win);
 
 /* ---------- Sincronización por carpeta (Google Drive) ---------- */
 const syncPath = dir => path.join(String(dir), SYNC_FILE);
@@ -98,5 +101,6 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 
-  app.on('window-all-closed', () => app.quit());
+  // Antes de salir, espera a que termine la última subida a Google Drive (máx. 8 s)
+  app.on('window-all-closed', () => { Promise.race([gdrive.waitFlush(), new Promise(r => setTimeout(r, 8000))]).then(() => app.quit()); });
 }

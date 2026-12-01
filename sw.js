@@ -1,8 +1,8 @@
 // Learning Tracker — service worker: permite usar la app sin internet
 // Cambia VERSION en cada publicación para que los móviles descarguen la versión nueva.
-const VERSION = 'lt-1.2.0';
+const VERSION = 'lt-1.3.0';
 const SHELL = [
-  './', 'index.html', 'manifest.webmanifest', 'css/styles.css', 'js/verses.js', 'js/app.js',
+  './', 'index.html', 'manifest.webmanifest', 'css/styles.css', 'js/config.js', 'js/gdrive.js', 'js/verses.js', 'js/app.js',
   'assets/logo.png', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/icon-maskable-512.png',
 ];
 
